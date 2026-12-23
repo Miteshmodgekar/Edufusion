@@ -154,15 +154,20 @@ def create_app(config_class=Config):
         import models.internal_marks
         import models.mentor_sheet
         import models.academic   # ← new academic lifecycle models
+        import logging
+        _boot_log = logging.getLogger(__name__)
         try:
             db.create_all()
-            import logging
-            logging.getLogger(__name__).info("[DB] Tables verified/created successfully.")
+            _boot_log.info("[DB] Tables verified/created successfully.")
+            _auto_migrate(db)
+            _seed_demo_data()
         except Exception as e:
-            import logging
-            logging.getLogger(__name__).warning(f"[DB] create_all skipped: {e}")
-        _auto_migrate(db)
-        _seed_demo_data()
+            db.session.rollback()
+            _boot_log.warning(f"[DB] Startup DB init skipped (app will still boot): {e}")
+
+    @app.route("/health")
+    def health():
+        return {"status": "ok"}, 200
 
     @app.route("/")
     def index():
@@ -315,11 +320,13 @@ def _auto_migrate(db):
         ],
     }
 
-    # Fix #15: detect dialect \u2014 SQLite doesn't support DEFAULT in ADD COLUMN
+    # Fix #15: detect dialect — SQLite doesn't support DEFAULT in ADD COLUMN
     is_sqlite = db.engine.dialect.name == "sqlite"
+    table_names = set(inspector.get_table_names())
+    added_usn_col = False
 
     for table, columns in wanted_columns.items():
-        if table not in inspector.get_table_names():
+        if table not in table_names:
             continue
         existing = {c["name"] for c in inspector.get_columns(table)}
         for col_name, col_type in columns:
@@ -332,60 +339,47 @@ def _auto_migrate(db):
                     col_def = col_type[:col_type.upper().index("DEFAULT")].strip()
                 db.session.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_def}"))
                 db.session.commit()
+                if table == "users" and col_name == "usn":
+                    added_usn_col = True
                 print(f"[MIGRATE] Added column '{col_name}' to '{table}'.")
             except Exception as e:
                 db.session.rollback()
                 print(f"[MIGRATE] Could not add column '{col_name}' to '{table}': {e}")
 
     # ── Post-column-add: backfill USN for existing student records ──────────────────────
-    # For legacy student accounts, usn = username (which is already their USN).
-    # This is safe: we only set usn where it is currently NULL, never overwrite.
-    # Records where username is not a valid USN are flagged but NOT auto-corrected.
-    if "users" in inspector.get_table_names():
-        existing_user_cols = {c["name"] for c in inspector.get_columns("users")}
-        if "usn" in existing_user_cols:
-            try:
-                # SQLite: use UPDATE with WHERE; MySQL also supports this.
-                if is_sqlite:
-                    db.session.execute(text(
-                        "UPDATE users SET usn = username "
-                        "WHERE role = 'student' AND (usn IS NULL OR usn = '')"
-                    ))
-                else:
-                    # MySQL: handle potential duplicate USN values gracefully.
-                    # If two student usernames would collide as USNs, skip them
-                    # and log a warning. The duplicate_usernames subquery finds
-                    # students whose username already appears as another student's usn.
-                    db.session.execute(text(
-                        "UPDATE users SET usn = username "
-                        "WHERE role = 'student' AND (usn IS NULL OR usn = '') "
-                        "AND username NOT IN ("
-                        "  SELECT u2 FROM ("
-                        "    SELECT u.username AS u2 FROM users u "
-                        "    WHERE u.role = 'student' "
-                        "    AND u.username IN (SELECT usn FROM users WHERE usn IS NOT NULL)"
-                        "  ) AS dup"
-                        ")"
-                    ))
-                db.session.commit()
-                print("[MIGRATE] USN backfill completed for existing student accounts.")
-            except Exception as e:
-                db.session.rollback()
-                print(f"[MIGRATE] USN backfill failed (non-fatal): {e}")
+    # Only run when the usn column was just added (avoids full-table UPDATE on every boot).
+    if added_usn_col and "users" in table_names:
+        try:
+            if is_sqlite:
+                db.session.execute(text(
+                    "UPDATE users SET usn = username "
+                    "WHERE role = 'student' AND (usn IS NULL OR usn = '')"
+                ))
+            else:
+                db.session.execute(text(
+                    "UPDATE users SET usn = username "
+                    "WHERE role = 'student' AND (usn IS NULL OR usn = '') "
+                    "AND username NOT IN ("
+                    "  SELECT u2 FROM ("
+                    "    SELECT u.username AS u2 FROM users u "
+                    "    WHERE u.role = 'student' "
+                    "    AND u.username IN (SELECT usn FROM users WHERE usn IS NOT NULL)"
+                    "  ) AS dup"
+                    ")"
+                ))
+            db.session.commit()
+            print("[MIGRATE] USN backfill completed for existing student accounts.")
+        except Exception as e:
+            db.session.rollback()
+            print(f"[MIGRATE] USN backfill failed (non-fatal): {e}")
 
     # ── Add UNIQUE index on users.usn (if not already present) ──────────────────
-    # db.create_all() creates the unique constraint for NEW databases.
-    # For existing databases where the column was just added via ALTER TABLE,
-    # we need to create the index explicitly.
-    if not is_sqlite and "users" in inspector.get_table_names():
+    if not is_sqlite and "users" in table_names:
         try:
-            existing_indexes = {idx["name"] for idx in inspector.get_indexes("users")}
+            indexes = inspector.get_indexes("users")
+            existing_indexes = {idx["name"] for idx in indexes}
             if "ix_users_usn" not in existing_indexes and "uq_users_usn" not in existing_indexes:
-                # Check if a unique index on usn already exists (any name)
-                has_usn_idx = any(
-                    "usn" in idx.get("column_names", [])
-                    for idx in inspector.get_indexes("users")
-                )
+                has_usn_idx = any("usn" in idx.get("column_names", []) for idx in indexes)
                 if not has_usn_idx:
                     db.session.execute(text(
                         "CREATE UNIQUE INDEX ix_users_usn ON users (usn)"

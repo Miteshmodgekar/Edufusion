@@ -19,9 +19,6 @@ from models.internal_marks import InternalMarks, _q_total, ASSIGN_MAX
 from models.user import User
 import io
 from datetime import datetime
-from openpyxl import Workbook, load_workbook
-from openpyxl.styles import PatternFill, Font, Alignment, Border, Side
-from openpyxl.utils import get_column_letter
 
 marks_bp = Blueprint("marks", __name__)
 
@@ -47,6 +44,7 @@ SCALE_MAX = {'ipcc_theory': 25, 'cc_theory': 25, 'ipcc_lab': 25}  # IA scaled ma
 # ── Style helpers ─────────────────────────────────────────────────────────────
 
 def _mk_styles():
+    from openpyxl.styles import PatternFill, Font, Alignment, Border, Side
     HDR   = PatternFill("solid", fgColor="1F3864")
     Q1F   = PatternFill("solid", fgColor="D9EAD3")
     Q2F   = PatternFill("solid", fgColor="CFE2F3")
@@ -415,6 +413,8 @@ def _build_excel(students, existing, subject, code, semester, section, ay,
 
 def _build_q1q4_excel(students, existing, subject, code, semester, section, ay,
                        subject_type, faculty_name):
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
     HDR, Q1F, Q2F, Q3F, Q4F, TOTF, LABF, MODF, FW, FB, CTR, BRD = _mk_styles()
     scale   = SCALE_MAX.get(subject_type, 15)
     asgn    = ASSIGN_MAX.get(subject_type, 20)
@@ -559,6 +559,8 @@ def _build_q1q4_excel(students, existing, subject, code, semester, section, ay,
 
 
 def _build_activity_excel(students, existing, subject, code, semester, section, ay, faculty_name):
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
     HDR, Q1F, Q2F, Q3F, Q4F, TOTF, LABF, MODF, FW, FB, CTR, BRD = _mk_styles()
     wb = Workbook(); ws = wb.active; ws.title = "CIE_Activity"
     ws.merge_cells("A1:H1")
@@ -591,6 +593,8 @@ def _build_activity_excel(students, existing, subject, code, semester, section, 
 
 
 def _build_oe_excel(students, existing, subject, code, semester, section, ay, faculty_name):
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
     HDR, Q1F, Q2F, Q3F, Q4F, TOTF, LABF, MODF, FW, FB, CTR, BRD = _mk_styles()
     wb = Workbook(); ws = wb.active; ws.title = "CIE_OpenElective"
     ws.merge_cells("A1:E1")
@@ -639,6 +643,7 @@ def api_upload():
 
     file = request.files["file"]
     try:
+        from openpyxl import load_workbook
         wb2 = load_workbook(file.stream, data_only=True)
         ws2 = wb2.active
     except Exception as e:
@@ -787,6 +792,8 @@ def api_report():
              .order_by(User.roll_number).all())
 
     # ── Build workbook ────────────────────────────────────────────────────────
+    from openpyxl import Workbook
+    from openpyxl.styles import PatternFill, Font, Alignment, Border, Side
     wb  = Workbook()
     ws  = wb.active
     ws.title = f"Sem{semester}-{section}"

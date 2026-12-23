@@ -1,6 +1,5 @@
 """Dashboard Blueprint - Role-based dashboard data."""
 
-import pandas as pd
 from flask import Blueprint, jsonify, render_template, current_app
 from flask_login import login_required, current_user
 from models.attendance import AttendanceSummary
@@ -106,6 +105,7 @@ def _faculty_data():
         defaulter_count = len(set(d["roll_number"] for d in live_defaulters))
         all_pcts = []
         try:
+            import pandas as pd
             xl = pd.ExcelFile(live_path)
             for sname in xl.sheet_names:
                 rows = _parse_subject_sheet(xl, sname, Config.ATTENDANCE_THRESHOLD) or []

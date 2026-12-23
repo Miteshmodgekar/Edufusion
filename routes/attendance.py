@@ -6,7 +6,6 @@ What-If Simulator.
 import io
 import os
 import calendar
-import pandas as pd
 from datetime import datetime, date as _date, timezone, timedelta
 from flask import Blueprint, request, jsonify, current_app, render_template, send_file
 from flask_login import login_required, current_user
@@ -142,6 +141,7 @@ def api_preview_sheets():
     file.save(save_path)
 
     try:
+        import pandas as pd
         ext = filename.rsplit(".", 1)[1].lower()
         if ext == "csv":
             # CSV has no sheets
@@ -230,6 +230,7 @@ def live_upload():
     # Quick sanity check: make sure at least one sheet parses as a register.
     from utils.live_attendance import _parse_subject_sheet
     try:
+        import pandas as pd
         xl = pd.ExcelFile(save_path)
         found_any = False
         subjects_seen = []
@@ -277,6 +278,7 @@ def process_attendance_excel(filepath, subject, semester, section, sheet_name=No
     sheet_name: specific Excel tab to read (None = auto-detect best tab)
     """
     try:
+        import pandas as pd
         ext = filepath.rsplit(".", 1)[1].lower()
         if ext == "csv":
             df = pd.read_csv(filepath)
@@ -1119,6 +1121,7 @@ def api_download_sheet():
         row["Status"]        = "DEFAULTER" if pct < Config.ATTENDANCE_THRESHOLD else "OK"
         rows.append(row)
 
+    import pandas as pd
     df = pd.DataFrame(rows)
 
     # Write to BytesIO as Excel

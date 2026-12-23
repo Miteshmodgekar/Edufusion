@@ -5,8 +5,8 @@ services:
     plan: free
     region: oregon
     buildCommand: pip install --prefer-binary -r requirements.txt
-    startCommand: gunicorn wsgi:app --workers 2 --threads 2 --timeout 120 --bind 0.0.0.0:$PORT --log-level info
-    healthCheckPath: /
+    startCommand: gunicorn wsgi:app --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT --log-level info
+    healthCheckPath: /health
 
     envVars:
       - key: FLASK_ENV

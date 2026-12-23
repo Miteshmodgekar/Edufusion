@@ -53,13 +53,13 @@ class Config:
     # Aiven MySQL requires SSL with its self-signed certificate.
     # PyMySQL requires an SSLContext passed as {"ssl": ctx} in connect_args.
     _db_url  = os.environ.get("DATABASE_URL", "")
-    _ssl_args = {}
-    if "aivencloud.com" in _db_url:
+    _connect_args = {"connect_timeout": 10}
+    if "aivencloud.com" in _db_url or "aivencloud.com" in MYSQL_HOST:
         import ssl as _ssl
         _ctx = _ssl.create_default_context()
         _ctx.check_hostname = False
         _ctx.verify_mode = _ssl.CERT_NONE
-        _ssl_args = {"ssl": _ctx}
+        _connect_args["ssl"] = _ctx
 
     SQLALCHEMY_ENGINE_OPTIONS = {
         "pool_recycle":  120,    # Aiven closes idle connections; recycle well before that
@@ -67,7 +67,7 @@ class Config:
         "pool_size":     5,      # keep low for Render free tier
         "max_overflow":  10,
         "pool_timeout":  30,
-        "connect_args":  _ssl_args,
+        "connect_args":  _connect_args,
     }
 
     # ── File Uploads ───────────────────────────────────────────────────────
@@ -159,8 +159,9 @@ class ProductionConfig(Config):
 
 
 class TestingConfig(Config):
-    TESTING                = True
+    TESTING                 = True
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SQLALCHEMY_ENGINE_OPTIONS = {}
 
 
 config_by_name = {

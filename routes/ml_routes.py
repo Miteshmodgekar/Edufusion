@@ -5,7 +5,6 @@ Uses Scikit-learn Logistic Regression or rule-based fallback.
 
 import os
 import pickle
-import numpy as np
 from flask import Blueprint, request, jsonify, render_template, current_app
 from flask_login import login_required, current_user
 from extensions import db
@@ -47,9 +46,9 @@ def predict_performance(attendance_pct, internal_marks, external_marks):
     model  = _load_model()
     scaler = _load_scaler()
 
-    features = np.array([[attendance_pct, internal_marks, external_marks]])
-
     if model and scaler:
+        import numpy as np
+        features   = np.array([[attendance_pct, internal_marks, external_marks]])
         scaled     = scaler.transform(features)
         prediction = model.predict(scaled)[0]
         proba      = model.predict_proba(scaled)[0]
@@ -312,6 +311,7 @@ def train_model():
             X.append([att, p.internal_marks, p.external_marks])
             y.append(1 if p.result == "PASS" else 0)
 
+        import numpy as np
         X_tr, X_te, y_tr, y_te = train_test_split(
             np.array(X), np.array(y), test_size=0.2, random_state=42)
 

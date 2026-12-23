@@ -22,7 +22,6 @@ to be "processed" for the student to see it.
 import os
 import calendar
 import re
-import pandas as pd
 from datetime import datetime
 
 # Sheet names that are rollups/dashboards, not per-subject registers.
@@ -190,6 +189,7 @@ def _try_parse_date(col_name, ctx_year=None, ctx_month=None):
             pass
 
     try:
+        import pandas as pd
         parsed = pd.to_datetime(s, dayfirst=True, errors="raise")
         return parsed.date()
     except Exception:
@@ -202,6 +202,7 @@ def _parse_subject_sheet(xl, sheet_name, threshold):
     parsed = _parse_header_and_cols(xl, sheet_name)
     if parsed is None:
         return None
+    import pandas as pd
     df, roll_col, name_col, pct_col, pres_col, abs_col, date_cols, ctx_year, ctx_month = parsed
     rows = []
     for _, row in df.iterrows():
@@ -266,6 +267,7 @@ def read_live_attendance_for_student(filepath, student, threshold=85.0):
     subjects = []
 
     try:
+        import pandas as pd
         xl = pd.ExcelFile(filepath)
         for sheet_name in xl.sheet_names:
             try:
@@ -319,6 +321,7 @@ def get_missed_dates_for_student(filepath, student):
     missed_map = {}  # date -> set of subjects
 
     try:
+        import pandas as pd
         xl = pd.ExcelFile(filepath)
         for sheet_name in xl.sheet_names:
             try:
@@ -401,6 +404,7 @@ def get_month_attendance_for_student(filepath, student, year, month):
     day_map = {d: {"present": set(), "absent": set()} for d in range(1, num_days + 1)}
 
     try:
+        import pandas as pd
         xl = pd.ExcelFile(filepath)
         for sheet_name in xl.sheet_names:
             try:
@@ -506,6 +510,7 @@ def get_missed_subjects_on_date(filepath, student, target_date, threshold=85.0):
     date_has_data = False
 
     try:
+        import pandas as pd
         xl = pd.ExcelFile(filepath)
         for sheet_name in xl.sheet_names:
             try:
@@ -569,6 +574,7 @@ def get_live_defaulters(filepath, threshold=85.0, department=None, semester=None
 
     defaulters = []
     try:
+        import pandas as pd
         xl = pd.ExcelFile(filepath)
         for sheet_name in xl.sheet_names:
             try:
