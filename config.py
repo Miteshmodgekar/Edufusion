@@ -60,6 +60,10 @@ class Config:
         _ctx.check_hostname = False
         _ctx.verify_mode = _ssl.CERT_NONE
         _connect_args["ssl"] = _ctx
+    elif "tidbcloud.com" in _db_url or "tidbcloud.com" in MYSQL_HOST:
+        import ssl as _ssl
+        _ctx = _ssl.create_default_context()
+        _connect_args["ssl"] = _ctx
 
     SQLALCHEMY_ENGINE_OPTIONS = {
         "pool_recycle":  120,    # Aiven closes idle connections; recycle well before that
