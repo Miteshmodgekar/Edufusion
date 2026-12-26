@@ -18,7 +18,9 @@ _CSP = {
     "font-src":    ["'self'", "data:", "https://fonts.gstatic.com",
                     "https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net"],
     "img-src":     ["'self'", "data:", "https:", "blob:"],
-    "connect-src": ["'self'"],
+    "connect-src": ["'self'",
+                    "https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com",
+                    "https://fonts.googleapis.com", "https://fonts.gstatic.com"],
     "frame-ancestors": ["'none'"],   # Clickjacking prevention
     "object-src":  ["'none'"],
     "base-uri":    ["'self'"],

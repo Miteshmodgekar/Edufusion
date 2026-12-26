@@ -32,13 +32,10 @@
   <link rel="shortcut icon" href="/static/icons/icon-96.png" />
   <!-- Manifest -->
   <link rel="manifest" href="/manifest.json" />
-  <!-- Local CSS (offline-first) — run download_libs.py once to populate these -->
-  <link rel="stylesheet" href="/static/lib/bootstrap/bootstrap.min.css"
-        onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css'" />
-  <link rel="stylesheet" href="/static/lib/icons/bootstrap-icons.min.css"
-        onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css'" />
-  <link rel="stylesheet" href="/static/lib/fonts/fonts.css"
-        onerror="this.onerror=null;this.href='https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Sora:wght@300;400;500;600&family=Space+Mono:wght@400;700&display=swap'" />
+  <!-- Bootstrap, Bootstrap Icons & Fonts (CDN — cached offline by sw.js) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Sora:wght@300;400;500;600&family=Space+Mono:wght@400;700&display=swap" />
   <style>
     :root{--bg:#0d1117;--surface:#161b22;--surface2:#21262d;--border:#30363d;
           --accent:#3fb950;--accent2:#58a6ff;--text:#e6edf3;--muted:#8b949e;

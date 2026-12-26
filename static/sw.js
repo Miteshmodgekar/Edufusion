@@ -3,7 +3,7 @@
  * Handles: offline caching, push notifications, background sync
  */
 
-const CACHE_NAME    = 'edufusion-v10';
+const CACHE_NAME    = 'edufusion-v11';
 const OFFLINE_URL   = '/offline';
 
 // Assets to pre-cache on install (app shell)
@@ -50,7 +50,7 @@ self.addEventListener('activate', event => {
           const oldReqs = await oldCache.keys();
           for (const req of oldReqs) {
             const res = await oldCache.match(req);
-            if (res) await newCache.put(req, res);
+            if (res && res.ok) await newCache.put(req, res);
           }
         } catch (e) {}
         await caches.delete(oldKey);
@@ -77,7 +77,7 @@ self.addEventListener('fetch', event => {
             caches.open(CACHE_NAME).then(c => c.put(request, clone));
           }
           return response;
-        }).catch(() => cached);
+        }).catch(() => cached || Response.error());
       })
     );
     return;
@@ -147,8 +147,10 @@ self.addEventListener('fetch', event => {
       caches.match(request).then(cached => {
         if (cached) return cached;
         return fetch(request).then(response => {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then(c => c.put(request, clone));
+          if (response && response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then(c => c.put(request, clone));
+          }
           return response;
         });
       })
