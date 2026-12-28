@@ -499,10 +499,10 @@ def _recompute_summary(student_id, subject, semester, section=None):
         student_id=student_id, subject=subject, semester=semester
     ).all()
 
-    # OD days are excluded entirely — they don't count as present OR as a class
-    counted  = [r for r in records if r.status in ("present", "absent")]
+    # Binary attendance: present (including any legacy 'od' row) vs absent
+    counted  = [r for r in records if r.status in ("present", "absent", "od")]
     total    = len(counted)
-    attended = sum(1 for r in counted if r.status == "present")
+    attended = sum(1 for r in counted if r.status in ("present", "od"))
     pct      = round((attended / total) * 100, 2) if total else 0.0
     threshold = Config.ATTENDANCE_THRESHOLD
     is_def    = total > 0 and pct < threshold
@@ -636,21 +636,21 @@ def api_month_grid():
 
     by_student = {}
     for r in records:
-        by_student.setdefault(r.student_id, {})[r.date.day] = r.status
+        by_student.setdefault(r.student_id, {})[r.date.day] = (
+            "present" if r.status == "od" else r.status
+        )
 
     out_students = []
     for s in students:
         cells = by_student.get(s.id, {})
         present = sum(1 for v in cells.values() if v == "present")
-        od      = sum(1 for v in cells.values() if v == "od")
         absent  = sum(1 for v in cells.values() if v == "absent")
-        # OD days excluded from total and from attendance count
-        marked  = present + absent          # OD not included
+        marked  = present + absent
         pct = round((present / marked) * 100, 1) if marked else None
         out_students.append({
             "id": s.id, "roll_number": s.roll_number or "", "name": s.name,
             "cells": cells,
-            "total_present": present, "total_absent": absent, "total_od": od,
+            "total_present": present, "total_absent": absent, "total_od": 0,
             "marked_days": marked, "attendance_pct": pct, "band": _pct_band(pct),
         })
 
@@ -665,7 +665,7 @@ def api_grid_toggle():
     """
     Set (or clear) a single roster cell in the monthly grid.
     Body: { student_id, subject, semester, section, date, status }
-    status is one of: present | absent | od | clear
+    status is one of: present | absent | clear
     Returns the affected student's updated month totals so the UI can
     repaint that row without re-fetching the whole grid.
     """
@@ -682,8 +682,8 @@ def api_grid_toggle():
 
     if not (student_id and subject and semester and section and date_str):
         return jsonify({"success": False, "message": "Missing required fields."}), 400
-    if status not in ("present", "absent", "od", "clear"):
-        return jsonify({"success": False, "message": "Invalid status."}), 400
+    if status not in ("present", "absent", "clear"):
+        return jsonify({"success": False, "message": "Invalid status. Use present, absent, or clear."}), 400
 
     try:
         semester = int(semester)
@@ -730,10 +730,8 @@ def api_grid_toggle():
             AttendanceRecord.date >= start,
             AttendanceRecord.date <= end,
         ).all()
-        present = sum(1 for r in month_records if r.status == "present")
-        od      = sum(1 for r in month_records if r.status == "od")
+        present = sum(1 for r in month_records if r.status in ("present", "od"))
         absent  = sum(1 for r in month_records if r.status == "absent")
-        # OD excluded — doesn't count as a class day
         marked    = present + absent
         month_pct = round((present / marked) * 100, 1) if marked else None
 
@@ -746,7 +744,7 @@ def api_grid_toggle():
     return jsonify({
         "success": True,
         "status": None if status == "clear" else status,
-        "total_present": present, "total_absent": absent, "total_od": od,
+        "total_present": present, "total_absent": absent, "total_od": 0,
         "marked_days": marked, "attendance_pct": month_pct, "band": _pct_band(month_pct),
         "overall_pct": summary.attendance_pct,
     })
@@ -891,7 +889,7 @@ def api_mark_save():
     if target_date > _ist_now().date():
         return jsonify({"success": False, "message": "Can't mark attendance for a future date."}), 400
 
-    valid_status = {"present", "absent", "od"}
+    valid_status = {"present", "absent"}
 
     # ── Build clean entry list ────────────────────────────────────────────────
     clean_entries = [
@@ -1097,16 +1095,15 @@ def api_download_sheet():
     # Build a lookup: student_id -> {date_str: status}
     stu_cells = {s.id: {} for s in students}
     for r in records:
-        stu_cells[r.student_id][r.date.isoformat()] = r.status.upper()[0]  # P / A / O
+        stu_cells[r.student_id][r.date.isoformat()] = "1" if r.status in ("present", "od") else "0"
 
     # Build DataFrame
     rows = []
     for s in students:
         cells = stu_cells.get(s.id, {})
-        present = sum(1 for v in cells.values() if v == "P")
-        od      = sum(1 for v in cells.values() if v == "O")
-        absent  = sum(1 for v in cells.values() if v == "A")
-        marked  = present + absent          # OD excluded from total (consistent with DB summary)
+        present = sum(1 for v in cells.values() if v == "1")
+        absent  = sum(1 for v in cells.values() if v == "0")
+        marked  = present + absent
         pct     = round((present / marked) * 100, 1) if marked else 0.0
         row = {
             "Roll No": s.roll_number or "",
@@ -1116,7 +1113,6 @@ def api_download_sheet():
             row[d] = cells.get(d, "")
         row["Total Present"] = present
         row["Total Absent"]  = absent
-        row["OD"]            = od
         row["Attendance %"]  = f"{pct}%"
         row["Status"]        = "DEFAULTER" if pct < Config.ATTENDANCE_THRESHOLD else "OK"
         rows.append(row)

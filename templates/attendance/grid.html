@@ -100,7 +100,6 @@
   td.day-cell.weekend { background: rgba(255,255,255,.02); }
   td.day-cell.c-present    { background: rgba(63,185,80,.22);  color: #3fb950; font-weight: 700; }
   td.day-cell.c-absent     { background: rgba(248,81,73,.22); color: #f85149; font-weight: 700; }
-  td.day-cell.c-od         { background: rgba(88,166,255,.22); color: #58a6ff; font-weight: 700; }
   td.day-cell.future       { opacity: 0.35; cursor: not-allowed; background: rgba(0,0,0,0.08); }
   td.day-cell.future:hover { outline: none; }
   td.day-cell.future:active { transform: none; }
@@ -190,7 +189,6 @@
     <div class="d-flex align-items-center gap-2 flex-wrap">
       <span><b style="color:var(--text)">1</b> = Present</span>
       <span><b style="color:var(--text)">0</b> = Absent</span>
-      <span><b style="color:var(--accent2)">OD</b> = On Duty</span>
     </div>
     <span class="d-none d-md-inline" style="opacity:.3">|</span>
     <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -200,7 +198,7 @@
       <span><span class="dot d-safe"></span>≥85% Safe</span>
     </div>
     <span class="ms-md-auto text-muted" style="font-size:10.5px">
-      <i class="bi bi-hand-index-thumb me-1"></i>Tap cell: Blank → 1(P) → 0(A) → OD → Blank
+      <i class="bi bi-hand-index-thumb me-1"></i>Tap cell: Blank → 1(P) → 0(A) → Blank
     </span>
   </div>
 
@@ -349,13 +347,13 @@ async function loadGrid() {
   }
 }
 
-const CYCLE = [null, 'present', 'absent', 'od'];
+const CYCLE = [null, 'present', 'absent'];
 
 function statusSymbol(s) {
-  return s === 'present' ? '1' : s === 'absent' ? '0' : s === 'od' ? 'OD' : '';
+  return (s === 'present' || s === 'od') ? '1' : s === 'absent' ? '0' : '';
 }
 function statusClass(s) {
-  return s === 'present' ? 'c-present' : s === 'absent' ? 'c-absent' : s === 'od' ? 'c-od' : '';
+  return (s === 'present' || s === 'od') ? 'c-present' : s === 'absent' ? 'c-absent' : '';
 }
 
 function renderGrid() {
@@ -426,7 +424,8 @@ async function cycleCell(si, day) {
     return;
   }
 
-  const current = student.cells[day] || null;
+  const rawCurrent = student.cells[day] || null;
+  const current = rawCurrent === 'od' ? 'present' : rawCurrent;
   const next = CYCLE[(CYCLE.indexOf(current) + 1) % CYCLE.length];
   const cell = document.getElementById(`cell-${si}-${day}`);
 
