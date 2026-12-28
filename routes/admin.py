@@ -81,6 +81,73 @@ def toggle_user(user_id):
     })
 
 
+@admin_bp.route("/user/<int:user_id>/reset-access", methods=["POST"])
+@login_required
+@admin_required
+def reset_user_access(user_id):
+    """Admin can reset a user's password and/or update their email & phone."""
+    import re
+    from extensions import bcrypt
+
+    user = db.get_or_404(User, user_id)
+    if user.username == "admin" and current_user.username != "admin":
+        return jsonify({"success": False, "message": "Cannot modify the System Administrator account."}), 403
+
+    data = request.get_json(silent=True) or {}
+    new_password = (data.get("new_password") or "").strip()
+    new_email    = data.get("email")
+    new_phone    = data.get("phone")
+
+    changes = []
+
+    if new_email is not None:
+        cleaned_email = new_email.strip().lower()
+        if not cleaned_email or len(cleaned_email) > 120 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", cleaned_email):
+            return jsonify({"success": False, "message": "Enter a valid email address."}), 400
+        if cleaned_email != (user.email or "").strip().lower():
+            dup = User.query.filter(User.email == cleaned_email, User.id != user.id).first()
+            if dup:
+                return jsonify({"success": False, "message": "That email is already used by another account."}), 409
+            user.email = cleaned_email
+            changes.append("email")
+
+    if new_phone is not None:
+        cleaned_phone = re.sub(r"[\s\-()]+", "", str(new_phone).strip())
+        if not cleaned_phone:
+            if user.phone is not None:
+                user.phone = None
+                changes.append("phone")
+        else:
+            if not re.fullmatch(r"\+?\d{10,15}", cleaned_phone):
+                return jsonify({"success": False, "message": "Enter a valid phone number (10–15 digits, optional leading +)."}), 400
+            if cleaned_phone != user.phone:
+                user.phone = cleaned_phone
+                changes.append("phone")
+
+    if new_password:
+        if len(new_password) < 8:
+            return jsonify({"success": False, "message": "Password must be at least 8 characters."}), 400
+        if not any(c.isupper() for c in new_password) or not any(c.isdigit() for c in new_password):
+            return jsonify({"success": False, "message": "Password must include at least 1 uppercase letter and 1 number."}), 400
+        user.password_hash = bcrypt.generate_password_hash(new_password).decode("utf-8")
+        changes.append("password")
+
+    if not changes:
+        return jsonify({"success": True, "message": "No changes to save.", "user": user.to_dict()})
+
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return jsonify({"success": False, "message": "Could not update account. Please try again."}), 500
+
+    return jsonify({
+        "success": True,
+        "message": f"Updated {', '.join(changes)} for {user.name}.",
+        "user": user.to_dict(),
+    })
+
+
 @admin_bp.route("/user/<int:user_id>", methods=["DELETE"])
 @login_required
 @admin_required

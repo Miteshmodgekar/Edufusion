@@ -345,6 +345,39 @@
   </div>
 </div>
 
+<!-- ── Reset Password / Edit Contact Modal ── -->
+<div class="modal fade" id="accessModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="background:var(--surface);border:1px solid var(--border);border-radius:14px">
+      <div class="modal-header" style="border-bottom:1px solid var(--border)">
+        <h6 class="modal-title" style="font-weight:600;color:var(--text)">
+          <i class="bi bi-key me-2" style="color:var(--warn)"></i>Edit Access &amp; Contact
+        </h6>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div style="background:var(--surface2);border-radius:8px;padding:10px 14px;margin-bottom:14px">
+          <div style="font-weight:600;font-size:14px;color:var(--text)" id="am_name"></div>
+          <div style="font-size:11px;color:var(--muted);font-family:'Space Mono',monospace" id="am_meta"></div>
+        </div>
+        <label style="font-size:11px;color:var(--muted);font-family:'Space Mono',monospace;display:block;margin-bottom:4px">EMAIL</label>
+        <input type="email" class="form-control form-control-sm mb-3" id="am_email" placeholder="user@example.com">
+        <label style="font-size:11px;color:var(--muted);font-family:'Space Mono',monospace;display:block;margin-bottom:4px">PHONE</label>
+        <input type="tel" class="form-control form-control-sm mb-3" id="am_phone" placeholder="+91 9876543210">
+        <label style="font-size:11px;color:var(--muted);font-family:'Space Mono',monospace;display:block;margin-bottom:4px">NEW PASSWORD <span style="color:var(--muted)">(leave blank to keep current)</span></label>
+        <input type="text" class="form-control form-control-sm mb-2" id="am_password" placeholder="Min 8 chars, 1 uppercase, 1 number" autocomplete="new-password">
+        <div id="am_msg" class="mt-2" style="font-size:12px"></div>
+      </div>
+      <div class="modal-footer" style="border-top:1px solid var(--border)">
+        <button class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-primary btn-sm" id="am_saveBtn" onclick="saveUserAccess()">
+          <i class="bi bi-check2-circle me-1"></i>Save Changes
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
 {% endblock %}
 
 {% block extra_js %}
@@ -417,6 +450,7 @@ function actionBtn(id, active, role, username) {
        onclick="return confirm('Preview as this user? You can exit anytime with the banner.')">
       <i class="bi ${previewIcon} me-1"></i>Preview
     </a>
+    <button class="btn btn-outline-warning btn-sm" onclick="openAccessModal(${id})" style="margin-right:4px" title="Reset password or edit email/phone"><i class="bi bi-key me-1"></i>Reset</button>
     <button class="btn btn-outline-secondary btn-sm" onclick="toggleUser(${id},${active})" style="margin-right:4px">${active?'Disable':'Enable'}</button>
     <button class="btn btn-outline-danger btn-sm" onclick="deleteUser(${id})">Delete</button>`;
 }
@@ -535,6 +569,56 @@ async function toggleUser(id, currentActive) {
     const data = await res.json();
     if (data.success) loadUsers();
   } catch { alert('Demo mode — toggle saved locally.'); }
+}
+
+function openAccessModal(id) {
+  const user = _allUsers.find(u => u.id === id);
+  if (!user) return;
+  document.getElementById('am_name').textContent = user.name;
+  document.getElementById('am_meta').textContent = `${user.role.toUpperCase()} · ${user.username}`;
+  document.getElementById('am_email').value = user.email || '';
+  document.getElementById('am_phone').value = user.phone || '';
+  document.getElementById('am_password').value = '';
+  document.getElementById('am_msg').textContent = '';
+  document.getElementById('am_saveBtn').dataset.userId = user.id;
+  new bootstrap.Modal(document.getElementById('accessModal')).show();
+}
+
+async function saveUserAccess() {
+  const btn = document.getElementById('am_saveBtn');
+  const userId = parseInt(btn.dataset.userId);
+  const msgEl = document.getElementById('am_msg');
+  const payload = {
+    email: document.getElementById('am_email').value.trim(),
+    phone: document.getElementById('am_phone').value.trim(),
+    new_password: document.getElementById('am_password').value.trim(),
+  };
+  btn.disabled = true;
+  msgEl.textContent = '';
+  try {
+    const res = await fetch(`/admin/user/${userId}/reset-access`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (data.success) {
+      msgEl.style.color = 'var(--accent)';
+      msgEl.textContent = data.message || 'Saved.';
+      loadUsers();
+      setTimeout(() => {
+        bootstrap.Modal.getInstance(document.getElementById('accessModal'))?.hide();
+      }, 650);
+    } else {
+      msgEl.style.color = 'var(--danger)';
+      msgEl.textContent = data.message || 'Could not update user.';
+    }
+  } catch {
+    msgEl.style.color = 'var(--danger)';
+    msgEl.textContent = 'Network error. Please try again.';
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 async function deleteUser(id) {
