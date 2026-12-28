@@ -303,6 +303,77 @@ def profile():
     return render_template("profile.html", user=current_user)
 
 
+@auth_bp.route("/update-profile", methods=["POST"])
+@login_required
+@limiter.limit("10 per minute")
+def update_profile():
+    """Allow any authenticated user to update their email and/or phone number.
+    Changing email requires verifying the current password to prevent account takeover.
+    """
+    import re
+    data = request.get_json(silent=True) if request.is_json else request.form
+    data = data or {}
+
+    new_email = (data.get("email") if data.get("email") is not None else current_user.email).strip().lower()
+    raw_phone = data.get("phone")
+    if raw_phone is None:
+        new_phone = current_user.phone
+    else:
+        cleaned = re.sub(r"[\s\-()]+", "", str(raw_phone).strip())
+        if not cleaned:
+            new_phone = None
+        else:
+            if not re.fullmatch(r"\+?\d{10,15}", cleaned):
+                return jsonify({
+                    "success": False,
+                    "message": "Enter a valid phone number (10–15 digits, optional leading +).",
+                }), 400
+            new_phone = cleaned
+
+    if not new_email or len(new_email) > 120 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", new_email):
+        return jsonify({"success": False, "message": "Enter a valid email address."}), 400
+
+    email_changed = new_email != (current_user.email or "").strip().lower()
+    if email_changed:
+        current_password = data.get("current_password") or ""
+        if not current_password or not bcrypt.check_password_hash(current_user.password_hash, current_password):
+            return jsonify({
+                "success": False,
+                "message": "Enter your current password to change your email address.",
+            }), 400
+        existing = User.query.filter(
+            User.email == new_email,
+            User.id != current_user.id,
+        ).first()
+        if existing:
+            return jsonify({
+                "success": False,
+                "message": "That email address is already registered to another account.",
+            }), 409
+
+    phone_changed = new_phone != current_user.phone
+    if not email_changed and not phone_changed:
+        return jsonify({
+            "success": True,
+            "message": "No changes to save.",
+            "user": current_user.to_dict(),
+        })
+
+    current_user.email = new_email
+    current_user.phone = new_phone
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return jsonify({"success": False, "message": "Could not save profile changes. Please try again."}), 500
+
+    return jsonify({
+        "success": True,
+        "message": "Contact details updated successfully.",
+        "user": current_user.to_dict(),
+    })
+
+
 @auth_bp.route("/api/me")
 @login_required
 def api_me():

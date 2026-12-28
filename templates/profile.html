@@ -411,7 +411,12 @@
       <div class="info-row">
         <div class="info-row-icon"><i class="bi bi-envelope"></i></div>
         <div class="info-row-label">EMAIL</div>
-        <div class="info-row-val" style="font-size:12px;word-break:break-all">{{ current_user.email }}</div>
+        <div class="info-row-val" id="infoEmail" style="font-size:12px;word-break:break-all">{{ current_user.email }}</div>
+      </div>
+      <div class="info-row">
+        <div class="info-row-icon"><i class="bi bi-telephone"></i></div>
+        <div class="info-row-label">PHONE</div>
+        <div class="info-row-val" id="infoPhone" style="font-size:12px;font-family:'Space Mono',monospace">{{ current_user.phone or '—' }}</div>
       </div>
       {% if current_user.department %}
       <div class="info-row">
@@ -441,8 +446,41 @@
     </div>
   </div>
 
-  <!-- Change Password -->
+  <!-- Right Column: Edit Contact Info + Change Password -->
   <div class="col-lg-7">
+    <div class="pw-card mb-3">
+      <div class="info-card-header">
+        <i class="bi bi-pencil-square"></i> UPDATE CONTACT INFO
+      </div>
+      <div class="p-4">
+        <div id="contactAlert" style="display:none" class="alert mb-3" role="alert"></div>
+
+        <label class="form-label" style="font-size:11px;color:var(--muted);font-family:'Space Mono',monospace;letter-spacing:.5px">EMAIL ADDRESS</label>
+        <input type="email" class="form-control mb-3" id="editEmail"
+               value="{{ current_user.email }}" data-original="{{ current_user.email }}"
+               placeholder="name@example.com" oninput="toggleEmailPwHint()">
+
+        <label class="form-label" style="font-size:11px;color:var(--muted);font-family:'Space Mono',monospace;letter-spacing:.5px">PHONE NUMBER</label>
+        <input type="tel" class="form-control mb-3" id="editPhone"
+               value="{{ current_user.phone or '' }}"
+               placeholder="+91 9876543210">
+
+        <div id="emailPwWrap" style="display:none">
+          <label class="form-label" style="font-size:11px;color:var(--muted);font-family:'Space Mono',monospace;letter-spacing:.5px">CURRENT PASSWORD <span style="color:var(--warn)">(required to change email)</span></label>
+          <div class="pw-input-wrap">
+            <input type="password" class="form-control" id="contactCurrentPw" placeholder="Confirm your current password">
+            <button class="pw-toggle" type="button" onclick="togglePw('contactCurrentPw',this)" tabindex="-1">
+              <i class="bi bi-eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <button class="btn btn-primary w-100 magnetic" id="contactBtn" onclick="updateContact()">
+          <i class="bi bi-check2-circle me-2"></i>Save Contact Info
+        </button>
+      </div>
+    </div>
+
     <div class="pw-card">
       <div class="info-card-header">
         <i class="bi bi-shield-lock"></i> CHANGE PASSWORD
@@ -599,6 +637,77 @@ function showAlert(msg, type) {
   el.innerHTML = `<i class="bi bi-${type==='success'?'check-circle':'exclamation-circle'} me-2"></i>${msg}`;
   el.style.display = 'block';
   if (type === 'success') setTimeout(() => el.style.display = 'none', 4000);
+}
+
+/* ── Update Email & Phone ───────────────────────────────── */
+function toggleEmailPwHint() {
+  const emailInp = document.getElementById('editEmail');
+  const orig = (emailInp.dataset.original || '').trim().toLowerCase();
+  const curr = (emailInp.value || '').trim().toLowerCase();
+  document.getElementById('emailPwWrap').style.display = curr !== orig ? 'block' : 'none';
+}
+
+function showContactAlert(msg, type) {
+  const el = document.getElementById('contactAlert');
+  el.className = `alert alert-${type}`;
+  el.innerHTML = `<i class="bi bi-${type==='success'?'check-circle':'exclamation-circle'} me-2"></i>${msg}`;
+  el.style.display = 'block';
+  if (type === 'success') setTimeout(() => el.style.display = 'none', 4000);
+}
+
+async function updateContact() {
+  const emailInp = document.getElementById('editEmail');
+  const phoneInp = document.getElementById('editPhone');
+  const pwInp    = document.getElementById('contactCurrentPw');
+  const email    = (emailInp.value || '').trim();
+  const phone    = (phoneInp.value || '').trim();
+  const origEmail = (emailInp.dataset.original || '').trim().toLowerCase();
+  const emailChanged = email.toLowerCase() !== origEmail;
+
+  if (!email) {
+    showContactAlert('Email address cannot be empty.', 'danger'); return;
+  }
+  if (emailChanged && !pwInp.value) {
+    document.getElementById('emailPwWrap').style.display = 'block';
+    showContactAlert('Enter your current password to change your email address.', 'danger'); return;
+  }
+
+  const btn = document.getElementById('contactBtn');
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+  btn.disabled = true;
+
+  try {
+    const res = await fetch('/auth/update-profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email,
+        phone,
+        current_password: pwInp.value || '',
+      }),
+    });
+    const data = await res.json();
+    if (data.success && data.user) {
+      emailInp.value = data.user.email;
+      emailInp.dataset.original = data.user.email;
+      phoneInp.value = data.user.phone || '';
+      pwInp.value = '';
+      document.getElementById('emailPwWrap').style.display = 'none';
+      document.getElementById('infoEmail').textContent = data.user.email;
+      document.getElementById('infoPhone').textContent = data.user.phone || '—';
+      showContactAlert(data.message || 'Contact details updated!', 'success');
+      if (typeof showToast === 'function') {
+        showToast('success', 'Profile Updated', data.message || 'Contact details saved.');
+      }
+    } else {
+      showContactAlert(data.message || 'Failed to update contact info.', 'danger');
+    }
+  } catch {
+    showContactAlert('Server error. Please try again.', 'danger');
+  } finally {
+    btn.innerHTML = '<i class="bi bi-check2-circle me-2"></i>Save Contact Info';
+    btn.disabled = false;
+  }
 }
 </script>
 {% endblock %}

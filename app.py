@@ -319,6 +319,7 @@ def _auto_migrate(db):
             ("admission_batch", "VARCHAR(20)"),
             ("status",          "VARCHAR(20) DEFAULT 'active'"),
             ("graduated_at",    "DATETIME"),
+            ("phone",           "VARCHAR(20)"),
         ],
     }
 
